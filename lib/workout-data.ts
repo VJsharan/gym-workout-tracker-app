@@ -4,67 +4,83 @@ export type HistoryEntry = {
   variation?: DayKey
   skipped?: boolean
   skipReason?: string
+  customTitle?: string
+  /** ISO timestamp when the session was marked complete (Complete button, etc.) */
+  completedAt?: string
+  /** Supabase row insert time — temporary fallback for “logged at” in the UI */
+  createdAt?: string
 }
 
 export type History = Record<string, HistoryEntry>
 
+export const CUSTOM_WORKOUT_COLOR = '#9ca3af'
+
 export const coreWorkouts: Record<DayKey, { name: string; detail?: string }[]> = {
   1: [
-    'Dumbbell curls (machine)',
-    'Tricep rope pulldown',
-    'Tricep bar pushdown',
-    'Bicep bar pull',
-    'Tricep dips',
-    'Hammer curls',
-    'Preacher bicep curl',
-    'Tricep overhead extension',
-  ].map((name) => ({ name })),
+    ['Machine bicep curls'],
+    ['Tricep v grip bar pushdown'],
+    ['Bicep bar pull'],
+    ['Tricep bar pushdown'],
+    ['Dumbbell Bicep curls', '7.5kg dumbbells'],
+    ['Tricep Dips', '22.5kg plates'],
+    ['Hammer curls', '7.5kg dumbbells'],
+    ['Tricep overhead extension', '12.5kg dumbbell'],
+    ['Preacher bicep curl', '5kg dumbbell'],
+  ].map(([name, detail]) => ({ name, ...(detail ? { detail } : {}) })),
   2: [
-    'Squat',
-    'Machine squats',
-    'Leg press',
-    'Hamstring',
-    'Leg extension',
-    'Calf raises',
-    'Abductor',
-    'Adductor',
-  ].map((name) => ({ name })),
+    ['Barbell squats', '5kg on either side'],
+    ['Hamstring curl'],
+    ['Leg extension'],
+    ['Calf raises', '25kg'],
+    ['Machine squats', '10kg on either side'],
+    ['Leg press', '150kg Total'],
+    ['Adductor'],
+    ['Abductor'],
+  ].map(([name, detail]) => ({ name, ...(detail ? { detail } : {}) })),
   3: [
-    ['10 - X mins treadmill', '12.5 incline · 3.8 speed'],
-    ['X mins running', '10 speed'],
-    ['10 mins elliptical trainer', '12 level'],
+    ['10 Mins Inclined Walking (Treadmill)', '12.5 incline · 3.8 speed'],
+    ['~ 5 mins running', '10 - 11 speed'],
+    ['10 mins elliptical trainer', 'Level 17~20'],
     ['10 mins rowing machine'],
     ['10 mins moderate cycling'],
-    ['Weighted ab crunches', '17 X 3 · 12.5kg top · 10kg bottom'],
-    ['Russian twist with 4kg ball', '17 X 3'],
+    ['Weighted ab crunches', '17 X 3 · 17.5kg top · 2.5kg bottom'],
+    ['Russian twist', '17 X 3 · 7.5kg plate'],
   ].map(([name, detail]) => ({ name, detail })),
   4: [
-    'Flat chest press',
-    'Slightly up (incline chest press)',
-    'Even slightly up (higher incline chest press)',
-    'Shoulder press',
-    'Normal chest flies',
-    'Reverse flies',
-    'Lateral raise',
-    'Shoulder dumbbell raise',
-    'Tricep + chest looking down dips',
-    'Shoulder shrugs',
-  ].map((name) => ({ name })),
+    ['Flat barbell chest press'],
+    ['Inclined dumbbell chest press', '7.5kg dumbbells'],
+    ['Dumbbell shoulder press', '7.5kg dumbbells'],
+    ['Normal chest flies'],
+    ['Reverse flies'],
+    ['Lateral raise', '5kg dumbbells'],
+    ['Shoulder dumbbell raise', '5kg dumbbells'],
+    ['Tricep + chest looking down dips', '22.5kg plates'],
+    ['Shoulder shrugs', '15kg dumbbells'],
+  ].map(([name, detail]) => ({ name, ...(detail ? { detail } : {}) })),
   5: [
-    'Wide Grip Lat Pulldown',
-    'V-Bar Arm Pull',
-    'Mid Grip Lat Pulldown',
-    'Arm Grip Reverse Lat Pulldown',
-    'Cable lat pushdown',
-    'Assisted pull ups',
-  ].map((name) => ({ name })),
+    ['Wide Grip Lat Pulldown', '80 lbs'],
+    ['V-Bar Arm Pull'],
+    ['Mid Grip Lat Pulldown', '80 lbs'],
+    ['Arm Grip Reverse Lat Pulldown'],
+    ['Cable lat pushdown']  ,
+    ['Assisted pull ups'],
+  ].map(([name, detail]) => ({ name, ...(detail ? { detail } : {}) })),
 }
 
 export const dayNames: Record<DayKey, string> = {
   1: 'Bi + Tri',
   2: 'Leg',
   3: 'Cardio',
-  4: 'Chest',
+  4: 'Chest + Shoulders',
+  5: 'Lat',
+}
+
+/** Shorter labels for tight UI (calendar routine pills). */
+export const dayPillNames: Record<DayKey, string> = {
+  1: 'Bi + Tri',
+  2: 'Leg',
+  3: 'Cardio',
+  4: 'Chest + Sh',
   5: 'Lat',
 }
 
@@ -104,7 +120,59 @@ export const formatDateKey = (key: string) => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date).toUpperCase()
 }
 
+export const formatCompletedAt = (iso: string) => {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    day: 'numeric',
+    month: 'short',
+  }).format(date)
+}
+
+/** App date keys sort lexicographically by calendar day (month is 0-indexed). */
+export function dateKeyOrder(key: string) {
+  const [y, m, d] = key.split('-').map(Number)
+  if ([y, m, d].some((n) => Number.isNaN(n))) return 0
+  return y * 10000 + m * 100 + d
+}
+
+/** From 9 Dec 2026 onward show `completed_at`; earlier days use `created_at`. */
+const COMPLETED_AT_CUTOFF_ORDER = dateKeyOrder(keyFor(2026, 11, 9))
+
+export function loggedAtIso(entry?: HistoryEntry, dateKey?: string) {
+  if (!entry) return undefined
+  const useCompleted =
+    dateKey != null && dateKeyOrder(dateKey) >= COMPLETED_AT_CUTOFF_ORDER
+  if (useCompleted) {
+    return entry.completedAt ?? entry.createdAt
+  }
+  return entry.createdAt ?? entry.completedAt
+}
+
+export const loggedAtLabel = (entry?: HistoryEntry, dateKey?: string) => {
+  const iso = loggedAtIso(entry, dateKey)
+  return iso ? formatCompletedAt(iso) : null
+}
+
 export const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase())
+
+export const isWorkoutLogged = (entry?: HistoryEntry) =>
+  Boolean(entry?.variation || entry?.customTitle)
+
+export const monthAttendanceStats = (history: History, year: number, month: number) => {
+  let went = 0
+  let skipped = 0
+  for (const [key, entry] of Object.entries(history)) {
+    const [y, m] = key.split('-').map(Number)
+    if (y !== year || m !== month) continue
+    if (entry.skipped) skipped += 1
+    else if (isWorkoutLogged(entry)) went += 1
+  }
+  return { went, skipped }
+}
 
 export const workoutDetail = (exercise: { name: string; detail?: string }, section: string) => {
   if (section !== 'CORE WORKOUT') return exercise.detail || 'Warm-up / mobility'
@@ -174,4 +242,3 @@ export const HARDCODED_SKIPPED_DAYS: History = {
 
 export const HARDCODED_SKIP_COUNT = Object.keys(HARDCODED_SKIPPED_DAYS).length // 25 days
 export const HARDCODED_PENALTY_AMOUNT = HARDCODED_SKIP_COUNT * 25.2 // ₹630.00
-
