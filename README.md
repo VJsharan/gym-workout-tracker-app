@@ -70,26 +70,33 @@ The workout definitions live in `lib/workout-data.ts`, making it straightforward
 
 ## 🛠️ Technology Stack
 
+Dependencies are declared in `package.json`. After cloning, run `npm install` to sync `node_modules` with the lockfile.
+
 ### Application
 
-- **Next.js 16** with the App Router
-- **React 19**
-- **TypeScript 5.7**
-- **Tailwind CSS 4** and `tw-animate-css`
-- **shadcn/ui** and Base UI primitives
-- **Lucide React** for icons
+| Package | Role |
+| --- | --- |
+| [Next.js](https://nextjs.org/) 16.x | App Router, dev server, production build |
+| [React](https://react.dev/) 19.x | UI |
+| [TypeScript](https://www.typescriptlang.org/) 5.7.x | Typing |
+| [Tailwind CSS](https://tailwindcss.com/) 4.x + `tw-animate-css` | Styling |
+| [shadcn](https://ui.shadcn.com/) 4.x + [@base-ui/react](https://base-ui.com/) | UI primitives (`components/ui`) |
+| [Lucide React](https://lucide.dev/) | Icons |
+| `class-variance-authority`, `clsx`, `tailwind-merge` | Component variants and class names |
 
 ### Data and persistence
 
-- **Supabase JavaScript client** for workout logs, skipped days, and queued workout state.
-- **Browser localStorage** for exercise progress and restoring the active session.
-- **URL search parameters** for shareable/restorable workout, calendar, and completion views.
+| Package / API | Role |
+| --- | --- |
+| [@supabase/supabase-js](https://supabase.com/docs/reference/javascript) | `workouts_log`, `skipped_days`, `user_state` |
+| Browser `localStorage` | In-session exercise progress |
+| URL search params | Restorable view, date, and workout day |
 
 ### Deployment and web platform
 
-- **Vercel Analytics** for production analytics.
-- **Web App Manifest** for installable-app metadata.
-- **Service worker registration** for progressive-web-app support.
+- **@vercel/analytics** — production analytics (`app/layout.tsx`)
+- **Web App Manifest** (`public/manifest.json`) — installable PWA metadata
+- Service worker registration in the root layout
 
 ## 📁 Repository Structure
 
@@ -163,7 +170,9 @@ At minimum, configure the columns used by the app:
 ```text
 workouts_log
 ├── date
-└── workout_type
+├── workout_type
+├── custom_title (optional; custom / `workout_type = 0` days)
+└── completed_at (optional; timestamptz — set when you tap Complete)
 
 skipped_days
 ├── date
