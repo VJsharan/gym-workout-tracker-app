@@ -3,7 +3,7 @@
 import React, { CSSProperties } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DayKey, dayColors, dayNames } from '@/lib/workout-data'
+import { CUSTOM_WORKOUT_COLOR, DayKey, dayColors, dayNames } from '@/lib/workout-data'
 
 export interface HomeViewProps {
   queuedVariation: DayKey
@@ -13,6 +13,7 @@ export interface HomeViewProps {
   onOpenCalendar: () => void
   onSelectDayCard: (day: DayKey) => void
   onSkipToday: () => void
+  onLogCustomToday: () => void
 }
 
 export function HomeView({
@@ -23,6 +24,7 @@ export function HomeView({
   onOpenCalendar,
   onSelectDayCard,
   onSkipToday,
+  onLogCustomToday,
 }: HomeViewProps) {
   return (
     <>
@@ -52,7 +54,11 @@ export function HomeView({
         </div>
         <div className="hero-feature">
           <span>QUEUED / TODAY</span>
-          <strong>{dayNames[queuedVariation]}</strong>
+          <strong
+            className={queuedVariation === 4 ? 'hero-queue-day-4' : undefined}
+          >
+            {dayNames[queuedVariation]}
+          </strong>
           <small>DAY {queuedVariation} · {queuedVariation === 3 ? 'CARDIO' : 'STRENGTH'}</small>
           <div className="hero-arrow">↗</div>
         </div>
@@ -85,7 +91,7 @@ export function HomeView({
           {([1, 2, 3, 4, 5] as DayKey[]).map((day, index) => (
             <button
               key={day}
-              className="day-card"
+              className={`day-card ${day === 4 ? 'day-card-day-4' : ''}`}
               style={{ '--card-color': dayColors[day] } as CSSProperties}
               onClick={() => onSelectDayCard(day)}
             >
@@ -97,6 +103,18 @@ export function HomeView({
               <i>↗</i>
             </button>
           ))}
+          <button
+            type="button"
+            className="day-card day-card-custom"
+            style={{ '--card-color': CUSTOM_WORKOUT_COLOR } as CSSProperties}
+            onClick={onLogCustomToday}
+            aria-label="Log custom activity for today"
+          >
+            <span>+</span>
+            <strong>Custom</strong>
+            <small>Title only · grey log</small>
+            <i>↗</i>
+          </button>
         </div>
       </section>
 

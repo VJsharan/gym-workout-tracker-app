@@ -32,6 +32,10 @@ export function HistoryModal({
             <p className="skip-reason">{entry.skipReason || 'No reason provided.'}</p>
             <div className="penalty-text">Penalty: ₹25.20</div>
           </>
+        ) : entry.customTitle ? (
+          <h2 className="completed-header">
+            {formatDateKey(dateKey)} / {entry.customTitle.toUpperCase()}
+          </h2>
         ) : (
           <h2 className="completed-header">
             {formatDateKey(dateKey)} /{' '}

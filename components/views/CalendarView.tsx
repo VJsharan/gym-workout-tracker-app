@@ -4,12 +4,62 @@ import React from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { Calendar } from '@/components/Calendar'
 import {
+  CUSTOM_WORKOUT_COLOR,
   DayKey,
   History,
   dayColors,
   dayNames,
+  dayPillNames,
   formatDateKey,
+  loggedAtLabel,
 } from '@/lib/workout-data'
+
+function RoutinePillRow({
+  activeVariation,
+  compareVariation,
+  onSelect,
+  onCustom,
+}: {
+  activeVariation?: DayKey
+  compareVariation?: DayKey
+  onSelect: (v: DayKey) => void
+  onCustom: () => void
+}) {
+  const isActive = (v: DayKey) =>
+    compareVariation !== undefined ? compareVariation === v : activeVariation === v
+
+  return (
+    <div className="routine-pill-row">
+      {([1, 2, 3, 4, 5] as DayKey[]).map((v) => (
+        <button
+          key={v}
+          className={`routine-pill ${isActive(v) ? 'active' : ''}`}
+          style={{
+            borderColor: dayColors[v],
+            backgroundColor: isActive(v) ? dayColors[v] : 'transparent',
+            color: isActive(v) ? '#000' : '#fff',
+          }}
+          onClick={() => onSelect(v)}
+        >
+          {dayPillNames[v]}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="routine-pill routine-pill-custom"
+        style={{
+          borderColor: CUSTOM_WORKOUT_COLOR,
+          backgroundColor: 'transparent',
+          color: '#fff',
+        }}
+        onClick={onCustom}
+        aria-label="Log custom activity"
+      >
+        +
+      </button>
+    </div>
+  )
+}
 
 export interface CalendarViewProps {
   calendarDate: { year: number; month: number }
@@ -28,6 +78,7 @@ export interface CalendarViewProps {
   onDirectLogWorkout: (variation: DayKey) => void
   onHandleSkip: () => void
   onClearEntry: (key: string) => void
+  onOpenCustomWorkout: () => void
 }
 
 export function CalendarView({
@@ -47,8 +98,10 @@ export function CalendarView({
   onDirectLogWorkout,
   onHandleSkip,
   onClearEntry,
+  onOpenCustomWorkout,
 }: CalendarViewProps) {
   const entry = history[selectedKey]
+  const loggedAt = loggedAtLabel(entry, selectedKey)
   const isSelectedToday = selectedKey === todayKey
   const isFuture =
     new Date(selectedDate.year, selectedDate.month, selectedDate.day).getTime() >
@@ -79,29 +132,19 @@ export function CalendarView({
           </div>
           <p className="status-detail">
             {entry.skipReason ? `"${entry.skipReason}"` : 'No skip reason logged.'}
+            {loggedAt ? ` · Logged at ${loggedAt}` : ''}
           </p>
 
           <div className="routine-pill-selector">
             <span>Change to routine:</span>
-            <div className="routine-pill-row">
-              {([1, 2, 3, 4, 5] as DayKey[]).map((v) => (
-                <button
-                  key={v}
-                  className={`routine-pill ${activeVariation === v ? 'active' : ''}`}
-                  style={{
-                    borderColor: dayColors[v],
-                    backgroundColor: activeVariation === v ? dayColors[v] : 'transparent',
-                    color: activeVariation === v ? '#000' : '#fff',
-                  }}
-                  onClick={() => {
-                    onSelectVariation(v)
-                    onDirectLogWorkout(v)
-                  }}
-                >
-                  {dayNames[v]}
-                </button>
-              ))}
-            </div>
+            <RoutinePillRow
+              activeVariation={activeVariation}
+              onSelect={(v) => {
+                onSelectVariation(v)
+                onDirectLogWorkout(v)
+              }}
+              onCustom={onOpenCustomWorkout}
+            />
           </div>
 
           <div className="calendar-actions">
@@ -120,35 +163,70 @@ export function CalendarView({
             </button>
           </div>
         </div>
+      ) : entry?.customTitle ? (
+        <div className="calendar-status-card">
+          <div className="status-row">
+            <span
+              className="status-badge done-badge"
+              style={{ backgroundColor: CUSTOM_WORKOUT_COLOR, color: '#171210' }}
+            >
+              ✓ CUSTOM
+            </span>
+            <strong className="status-title">{entry.customTitle}</strong>
+          </div>
+          <p className="status-detail">
+            Logged on {formatDateKey(selectedKey)}
+            {loggedAt ? ` · ${loggedAt}` : ''}.
+          </p>
+
+          <div className="routine-pill-selector">
+            <span>Switch to a routine:</span>
+            <RoutinePillRow
+              onSelect={(v) => {
+                onSelectVariation(v)
+                onDirectLogWorkout(v)
+              }}
+              onCustom={onOpenCustomWorkout}
+            />
+          </div>
+
+          <div className="calendar-actions">
+            <button
+              className="outline-cta"
+              onClick={onOpenCustomWorkout}
+              style={{ flex: 1, borderColor: CUSTOM_WORKOUT_COLOR }}
+            >
+              Edit title
+            </button>
+            <button className="outline-cta log-skip-btn" onClick={onHandleSkip} style={{ flex: 1 }}>
+              <span className="skip-btn-symbol">×</span> Change to Skip
+            </button>
+            <button className="clear-cta" onClick={() => onClearEntry(selectedKey)}>
+              Clear
+            </button>
+          </div>
+        </div>
       ) : entry?.variation ? (
         <div className="calendar-status-card">
           <div className="status-row">
             <span className="status-badge done-badge">✓ COMPLETED</span>
             <strong className="status-title">{dayNames[entry.variation]} Day</strong>
           </div>
-          <p className="status-detail">Completed session on {formatDateKey(selectedKey)}.</p>
+          <p className="status-detail">
+            Completed session on {formatDateKey(selectedKey)}
+            {loggedAt ? ` at ${loggedAt}` : ''}.
+          </p>
 
           <div className="routine-pill-selector">
             <span>Switch routine:</span>
-            <div className="routine-pill-row">
-              {([1, 2, 3, 4, 5] as DayKey[]).map((v) => (
-                <button
-                  key={v}
-                  className={`routine-pill ${entry.variation === v ? 'active' : ''}`}
-                  style={{
-                    borderColor: dayColors[v],
-                    backgroundColor: entry.variation === v ? dayColors[v] : 'transparent',
-                    color: entry.variation === v ? '#000' : '#fff',
-                  }}
-                  onClick={() => {
-                    onSelectVariation(v)
-                    onDirectLogWorkout(v)
-                  }}
-                >
-                  {dayNames[v]}
-                </button>
-              ))}
-            </div>
+            <RoutinePillRow
+              compareVariation={entry.variation}
+              onSelect={(v) => {
+                onSelectVariation(v)
+                onDirectLogWorkout(v)
+              }}
+              onCustom={onOpenCustomWorkout}
+            />
           </div>
 
           <div className="calendar-actions">
@@ -182,22 +260,11 @@ export function CalendarView({
 
           <div className="routine-pill-selector">
             <span>Choose routine for this day:</span>
-            <div className="routine-pill-row">
-              {([1, 2, 3, 4, 5] as DayKey[]).map((v) => (
-                <button
-                  key={v}
-                  className={`routine-pill ${activeVariation === v ? 'active' : ''}`}
-                  style={{
-                    borderColor: dayColors[v],
-                    backgroundColor: activeVariation === v ? dayColors[v] : 'transparent',
-                    color: activeVariation === v ? '#000' : '#fff',
-                  }}
-                  onClick={() => onSelectVariation(v)}
-                >
-                  {dayNames[v]}
-                </button>
-              ))}
-            </div>
+            <RoutinePillRow
+              activeVariation={activeVariation}
+              onSelect={onSelectVariation}
+              onCustom={onOpenCustomWorkout}
+            />
           </div>
 
           <div className="calendar-actions">

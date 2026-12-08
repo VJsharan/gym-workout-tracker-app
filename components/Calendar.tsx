@@ -1,14 +1,16 @@
 'use client'
 
 import React from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   DayKey,
   History,
   dayColors,
   dayNames,
   formatDateKey,
+  isWorkoutLogged,
   keyFor,
+  monthAttendanceStats,
   nextMonth,
   previousMonth,
   workoutForDate,
@@ -36,6 +38,7 @@ export function Calendar({
   today,
 }: CalendarProps) {
   const monthName = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date(year, month, 1))
+  const { went, skipped } = monthAttendanceStats(history, year, month)
   const firstDay = (new Date(year, month, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const previousMonthDays = new Date(year, month, 0).getDate()
@@ -90,13 +93,29 @@ export function Calendar({
         <button onClick={handlePrevMonth} aria-label="Previous month">
           <ChevronLeft size={19} />
         </button>
-        <h2>
+        <h2 className="calendar-month-title">
           {monthName} {year}
         </h2>
+        <div
+          className="calendar-month-stats"
+          aria-label={`This month: ${went} days completed, ${skipped} days skipped`}
+        >
+          <span className="month-stat went">
+            <span className="complete-mark" aria-hidden="true">
+              ✓
+            </span>{' '}
+            {went}
+          </span>
+          <span className="month-stat skipped">
+            <span className="skip-mark" aria-hidden="true">
+              ×
+            </span>{' '}
+            {skipped}
+          </span>
+        </div>
         <button onClick={handleNextMonth} aria-label="Next month">
           <ChevronRight size={19} />
         </button>
-        <ChevronDown size={18} aria-hidden="true" />
       </div>
 
       <div className="calendar-weekdays">
@@ -124,7 +143,13 @@ export function Calendar({
               className={`calendar-day ${outside ? 'outside' : ''} ${selectedDay ? 'selected' : ''} ${isToday ? 'is-today' : ''}`}
               onClick={() => onSelect(cellYear, cellMonth, cellDay)}
               aria-label={`${monthName} ${day}, ${
-                entry?.skipped ? 'skipped' : entry?.variation ? dayNames[entry.variation] : 'unlogged'
+                entry?.skipped
+                  ? 'skipped'
+                  : entry?.customTitle
+                  ? entry.customTitle
+                  : entry?.variation
+                  ? dayNames[entry.variation]
+                  : 'unlogged'
               }`}
             >
               <span>{day}</span>
@@ -132,7 +157,7 @@ export function Calendar({
                 <strong className="skip-mark" aria-label="Skipped">
                   ×
                 </strong>
-              ) : entry?.variation ? (
+              ) : isWorkoutLogged(entry) ? (
                 <strong className="complete-mark" aria-label="Completed">
                   ✓
                 </strong>
@@ -150,6 +175,8 @@ export function Calendar({
         <strong>
           {selectedEntry?.skipped
             ? 'SKIPPED'
+            : selectedEntry?.customTitle
+            ? selectedEntry.customTitle.toUpperCase()
             : selectedEntry?.variation
             ? `${dayNames[selectedEntry.variation]} DAY`
             : 'UNLOGGED'}
