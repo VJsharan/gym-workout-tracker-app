@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Timer } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import {
@@ -20,6 +20,7 @@ import { CompletionView } from '@/components/views/CompletionView'
 
 import { RestTimerModal } from '@/components/modals/RestTimerModal'
 import { SkipPromptModal } from '@/components/modals/SkipPromptModal'
+import { CustomWorkoutModal } from '@/components/modals/CustomWorkoutModal'
 import { HydrationModal } from '@/components/modals/HydrationModal'
 
 export default function Page() {
@@ -42,11 +43,14 @@ export default function Page() {
 
   const [progress, setProgress] = useState<Record<number, number>>({})
   const [rest, setRest] = useState(0)
+  const restClickTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [hydration, setHydration] = useState(false)
   const [hydrationDue, setHydrationDue] = useState(false)
 
   const [skipPromptOpen, setSkipPromptOpen] = useState(false)
   const [skipReasonInput, setSkipReasonInput] = useState('')
+  const [customPromptOpen, setCustomPromptOpen] = useState(false)
+  const [customTitleInput, setCustomTitleInput] = useState('')
 
   const [quote] = useState(() => quotes[Math.floor(Math.random() * quotes.length)])
 
@@ -57,6 +61,27 @@ export default function Page() {
     new Date(selectedDate.year, selectedDate.month, selectedDate.day).getTime() >
     new Date(today.year, today.month, today.day, 23, 59, 59).getTime()
   const isPast = !isToday && !isFuture
+
+  const handleRestTimerClick = () => {
+    if (rest > 0) {
+      setRest(0)
+      return
+    }
+    if (restClickTimeout.current) clearTimeout(restClickTimeout.current)
+    restClickTimeout.current = setTimeout(() => {
+      setRest(30)
+      restClickTimeout.current = null
+    }, 280)
+  }
+
+  const handleRestTimerDoubleClick = (event: React.MouseEvent) => {
+    event.preventDefault()
+    if (restClickTimeout.current) {
+      clearTimeout(restClickTimeout.current)
+      restClickTimeout.current = null
+    }
+    setRest(60)
+  }
 
   // Storage key for exercise progress persistence across page reloads
   const progressStorageKey = `the_ledger_progress_${selectedKey}_${workoutVariation}`
@@ -85,7 +110,29 @@ export default function Page() {
       const { data: workoutsData } = await supabase.from('workouts_log').select('*')
       if (workoutsData) {
         workoutsData.forEach((row) => {
-          parsedHistory[row.date] = { variation: row.workout_type as DayKey }
+          const workoutType = Number(row.workout_type)
+          const customTitle =
+            typeof row.custom_title === 'string' ? row.custom_title.trim() : ''
+          const completedAt =
+            typeof row.completed_at === 'string' && row.completed_at
+              ? row.completed_at
+              : undefined
+          const createdAt = row.created_at ? String(row.created_at) : undefined
+          const timeFields = {
+            ...(completedAt ? { completedAt } : {}),
+            ...(createdAt ? { createdAt } : {}),
+          }
+          if (workoutType === 0) {
+            parsedHistory[row.date] = {
+              customTitle: customTitle || 'Custom activity',
+              ...timeFields,
+            }
+          } else if (workoutType >= 1 && workoutType <= 5) {
+            parsedHistory[row.date] = {
+              variation: workoutType as DayKey,
+              ...timeFields,
+            }
+          }
         })
       }
 
@@ -93,7 +140,12 @@ export default function Page() {
       const { data: skippedData } = await supabase.from('skipped_days').select('*')
       if (skippedData) {
         skippedData.forEach((row) => {
-          parsedHistory[row.date] = { skipped: true, skipReason: row.reason }
+          const createdAt = row.created_at ? String(row.created_at) : undefined
+          parsedHistory[row.date] = {
+            skipped: true,
+            skipReason: row.reason,
+            ...(createdAt ? { createdAt } : {}),
+          }
         })
       }
 
@@ -181,7 +233,7 @@ export default function Page() {
   }, [])
 
   const completedEntries = useMemo(
-    () => Object.values(history).filter((entry) => entry.variation).length,
+    () => Object.values(history).filter((entry) => entry.variation || entry.customTitle).length,
     [history]
   )
   const skipCount = useMemo(
@@ -212,6 +264,8 @@ export default function Page() {
     if (existing?.variation) {
       setSelectedVariation(existing.variation)
       setWorkoutVariation(existing.variation)
+    } else if (existing?.customTitle) {
+      // Custom day — no routine session to open until user picks a routine
     } else if (key === todayKey) {
       setSelectedVariation(queuedVariation)
       setWorkoutVariation(queuedVariation)
@@ -239,6 +293,36 @@ export default function Page() {
         .from('workouts_log')
         .upsert({ date: selectedKey, workout_type: next }, { onConflict: 'date' })
     }
+  }
+
+  const handlePromptCustomWorkout = () => {
+    const existing = history[selectedKey]
+    setCustomTitleInput(existing?.customTitle || '')
+    setCustomPromptOpen(true)
+  }
+
+  const handleSubmitCustomWorkout = async () => {
+    const title = customTitleInput.trim()
+    if (!title) return
+
+    const completedAt = new Date().toISOString()
+    setHistory((prev) => ({
+      ...prev,
+      [selectedKey]: { customTitle: title, completedAt },
+    }))
+    setCustomPromptOpen(false)
+
+    await supabase.from('skipped_days').delete().eq('date', selectedKey)
+    const { error } = await supabase.from('workouts_log').upsert(
+      {
+        date: selectedKey,
+        workout_type: 0,
+        custom_title: title,
+        completed_at: completedAt,
+      },
+      { onConflict: 'date' }
+    )
+    if (error) console.error('Error logging custom workout:', error.message || error)
   }
 
   // Open skip prompt
@@ -271,15 +355,29 @@ export default function Page() {
   }
 
   // Directly log a workout for selected date
-  const handleDirectLogWorkout = async (variationToLog: DayKey) => {
+  const handleDirectLogWorkout = async (
+    variationToLog: DayKey,
+    options?: { recordCompletedAt?: boolean }
+  ) => {
     const nextQueue = (((variationToLog % 5) + 1) as DayKey)
+    const completedAt = options?.recordCompletedAt ? new Date().toISOString() : undefined
 
     setSelectedVariation(variationToLog)
     setWorkoutVariation(variationToLog)
-    setHistory((prev) => ({
-      ...prev,
-      [selectedKey]: { variation: variationToLog },
-    }))
+    setHistory((prev) => {
+      const prior = prev[selectedKey]
+      return {
+        ...prev,
+        [selectedKey]: {
+          variation: variationToLog,
+          ...(completedAt
+            ? { completedAt }
+            : prior?.completedAt
+            ? { completedAt: prior.completedAt }
+            : {}),
+        },
+      }
+    })
 
     if (isToday) {
       setQueuedVariation(nextQueue)
@@ -287,13 +385,20 @@ export default function Page() {
 
     // Remove existing skip entry for date if any, and upsert workout log
     await supabase.from('skipped_days').delete().eq('date', selectedKey)
-    const { error } = await supabase.from('workouts_log').upsert(
-      {
-        date: selectedKey,
-        workout_type: variationToLog,
-      },
-      { onConflict: 'date' }
-    )
+    const upsertPayload: {
+      date: string
+      workout_type: number
+      completed_at?: string
+    } = {
+      date: selectedKey,
+      workout_type: variationToLog,
+    }
+    if (completedAt) {
+      upsertPayload.completed_at = completedAt
+    }
+    const { error } = await supabase.from('workouts_log').upsert(upsertPayload, {
+      onConflict: 'date',
+    })
     if (error) console.error('Error logging workout:', error.message || error)
 
     if (userStateId && isToday) {
@@ -405,7 +510,7 @@ export default function Page() {
     try {
       localStorage.removeItem(progressStorageKey)
     } catch {}
-    await handleDirectLogWorkout(workoutVariation)
+    await handleDirectLogWorkout(workoutVariation, { recordCompletedAt: true })
     setView('completion')
   }
 
@@ -452,7 +557,7 @@ export default function Page() {
     try {
       localStorage.removeItem(progressStorageKey)
     } catch {}
-    await handleDirectLogWorkout(workoutVariation)
+    await handleDirectLogWorkout(workoutVariation, { recordCompletedAt: true })
     setView('completion')
   }
 
@@ -517,6 +622,10 @@ export default function Page() {
             setSelectedDate(today)
             handlePromptSkip()
           }}
+          onLogCustomToday={() => {
+            setSelectedDate(today)
+            handlePromptCustomWorkout()
+          }}
         />
       )}
 
@@ -542,6 +651,7 @@ export default function Page() {
           onDirectLogWorkout={handleDirectLogWorkout}
           onHandleSkip={handlePromptSkip}
           onClearEntry={handleClearEntry}
+          onOpenCustomWorkout={handlePromptCustomWorkout}
         />
       )}
 
@@ -572,14 +682,19 @@ export default function Page() {
       {/* Floating Timer & Modals */}
       <button
         className="floating-timer"
-        onClick={() => setRest(rest > 0 ? 0 : 30)}
-        aria-label="Start 30 second rest timer"
+        onClick={handleRestTimerClick}
+        onDoubleClick={handleRestTimerDoubleClick}
+        aria-label="Rest timer: one click 30 seconds, double click 1 minute"
       >
         <Timer size={20} />
         {rest > 0 && <b>{rest}s</b>}
       </button>
 
-      <RestTimerModal rest={rest} onClose={() => setRest(0)} />
+      <RestTimerModal
+        rest={rest}
+        onClose={() => setRest(0)}
+        onStartOneMinute={() => setRest(60)}
+      />
 
       <button className="debug-hydration" onClick={() => setHydration(true)}>
         debug hydration
@@ -599,6 +714,14 @@ export default function Page() {
         onChangeReason={setSkipReasonInput}
         onSubmit={handleSubmitSkip}
         onClose={() => setSkipPromptOpen(false)}
+      />
+
+      <CustomWorkoutModal
+        isOpen={customPromptOpen}
+        titleInput={customTitleInput}
+        onChangeTitle={setCustomTitleInput}
+        onSubmit={handleSubmitCustomWorkout}
+        onClose={() => setCustomPromptOpen(false)}
       />
     </main>
   )
