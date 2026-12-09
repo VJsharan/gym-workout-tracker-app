@@ -12,13 +12,16 @@ export function HydrationModal({ isOpen, onClose }: HydrationModalProps) {
 
   return (
     <div className="brutalist-overlay">
-      <div className="brutalist-modal">
+      <div
+        className="brutalist-modal compact-prompt"
+        onClick={(event) => event.stopPropagation()}
+      >
         <h2 className="hydrate-header">HYDRATE.</h2>
         <div className="brutalist-actions">
-          <button className="black-btn" onClick={onClose}>
+          <button type="button" className="black-btn" onClick={onClose}>
             Drank
           </button>
-          <button className="transparent-btn" onClick={onClose}>
+          <button type="button" className="transparent-btn" onClick={onClose}>
             Snooze
           </button>
         </div>

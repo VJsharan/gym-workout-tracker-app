@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Timer } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import {
@@ -53,6 +54,11 @@ export default function Page() {
   const [customTitleInput, setCustomTitleInput] = useState('')
 
   const [quote] = useState(() => quotes[Math.floor(Math.random() * quotes.length)])
+  const [portalReady, setPortalReady] = useState(false)
+
+  useEffect(() => {
+    setPortalReady(true)
+  }, [])
 
   const selectedKey = keyFor(selectedDate.year, selectedDate.month, selectedDate.day)
   const todayKey = keyFor(today.year, today.month, today.day)
@@ -680,15 +686,19 @@ export default function Page() {
       )}
 
       {/* Floating Timer & Modals */}
-      <button
-        className="floating-timer"
-        onClick={handleRestTimerClick}
-        onDoubleClick={handleRestTimerDoubleClick}
-        aria-label="Rest timer: one click 30 seconds, double click 1 minute"
-      >
-        <Timer size={20} />
-        {rest > 0 && <b>{rest}s</b>}
-      </button>
+      {portalReady &&
+        createPortal(
+          <button
+            className="floating-timer"
+            onClick={handleRestTimerClick}
+            onDoubleClick={handleRestTimerDoubleClick}
+            aria-label="Rest timer: one click 30 seconds, double click 1 minute"
+          >
+            <Timer size={20} />
+            {rest > 0 && <b>{rest}s</b>}
+          </button>,
+          document.body
+        )}
 
       <RestTimerModal
         rest={rest}

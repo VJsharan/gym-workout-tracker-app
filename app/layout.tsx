@@ -17,6 +17,7 @@ export const viewport: Viewport = {
   colorScheme: 'light',
   themeColor: '#fbfbf8',
   userScalable: true,
+  interactiveWidget: 'overlays-content',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

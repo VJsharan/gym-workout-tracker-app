@@ -3,7 +3,7 @@
 import React, { CSSProperties } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { CUSTOM_WORKOUT_COLOR, DayKey, dayColors, dayNames } from '@/lib/workout-data'
+import { CUSTOM_WORKOUT_COLOR, DayKey, dayColors, dayNames, dayPillNames } from '@/lib/workout-data'
 
 export interface HomeViewProps {
   queuedVariation: DayKey
@@ -91,12 +91,12 @@ export function HomeView({
           {([1, 2, 3, 4, 5] as DayKey[]).map((day, index) => (
             <button
               key={day}
-              className={`day-card ${day === 4 ? 'day-card-day-4' : ''}`}
+              className="day-card"
               style={{ '--card-color': dayColors[day] } as CSSProperties}
               onClick={() => onSelectDayCard(day)}
             >
               <span>0{index + 1}</span>
-              <strong>{dayNames[day]}</strong>
+              <strong>{dayPillNames[day]}</strong>
               <small>
                 {day === 3 ? 'Conditioning' : day === 2 ? 'Lower body' : 'Strength work'}
               </small>
@@ -112,7 +112,7 @@ export function HomeView({
           >
             <span>+</span>
             <strong>Custom</strong>
-            <small>Title only · grey log</small>
+            <small>Add a custom workout for today</small>
             <i>↗</i>
           </button>
         </div>

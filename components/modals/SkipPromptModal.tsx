@@ -21,7 +21,10 @@ export function SkipPromptModal({
 
   return (
     <div className="brutalist-overlay">
-      <div className="brutalist-modal">
+      <div
+        className="brutalist-modal compact-prompt"
+        onClick={(event) => event.stopPropagation()}
+      >
         <h2 className="skip-prompt-header">SKIPPING?</h2>
         <p className="skip-prompt-desc">Why are you skipping?</p>
         <input
@@ -34,11 +37,11 @@ export function SkipPromptModal({
             if (e.key === 'Enter') onSubmit()
           }}
         />
-        <div className="brutalist-actions" style={{ marginTop: '24px' }}>
-          <button className="black-btn" onClick={onSubmit}>
+        <div className="brutalist-actions">
+          <button type="button" className="black-btn" onClick={onSubmit}>
             Log Skip
           </button>
-          <button className="transparent-btn" onClick={onClose}>
+          <button type="button" className="transparent-btn" onClick={onClose}>
             Cancel
           </button>
         </div>

@@ -80,7 +80,7 @@ export const dayPillNames: Record<DayKey, string> = {
   1: 'Bi + Tri',
   2: 'Leg',
   3: 'Cardio',
-  4: 'Chest + Sh',
+  4: 'Chest + Shoulders',
   5: 'Lat',
 }
 
